@@ -37,7 +37,6 @@ export function newListSelectors() {
     // exact accessible name.
     `${root} [role="menuitem"]:text-matches("(^|\\s)New list$")`,
     `${root} button:text-matches("(^|\\s)New list$")`,
-    `${root} [role="button"]:text-matches("(^|\\s)New list$")`,
     `${root} [aria-label="New list"]`,
   ]);
 }
