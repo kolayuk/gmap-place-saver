@@ -36,6 +36,8 @@ export function newListSelectors() {
     // label at the end instead of allowing any substring, and accept the
     // exact accessible name.
     `${root} [role="menuitem"]:text-matches("(^|\\s)New list$")`,
+    `${root} button:text-matches("(^|\\s)New list$")`,
+    `${root} [role="button"]:text-matches("(^|\\s)New list$")`,
     `${root} [aria-label="New list"]`,
   ]);
 }
@@ -43,8 +45,8 @@ export function newListSelectors() {
 // What the open save menu offered, for runs that could not select or create
 // the list: the only way to see the real labels without a browser session.
 export async function menuDiagnostics(page) {
-  return await page.locator('div[role="menu"] [role^="menuitem"], div[role="dialog"] [role^="menuitem"], div[role="dialog"] button')
-    .evaluateAll((els) => els.slice(0, 30).map((el) => ({
+  return await page.locator('div[role="menu"] [role^="menuitem"], div[role="menu"] button, div[role="menu"] [role="button"], div[role="dialog"] [role^="menuitem"], div[role="dialog"] button')
+    .evaluateAll((els) => els.slice(0, 40).map((el) => ({
       role: el.getAttribute('role') || el.tagName.toLowerCase(),
       label: el.getAttribute('aria-label') || '',
       text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60),
