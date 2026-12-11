@@ -31,7 +31,25 @@ export function newListSelectors() {
     `${root} button:text-is("新增清單")`,
     `${root} div[role="menuitem"]:text-is("New list")`,
     `${root} button:text-is("New list")`,
+    // The English entry carries a Material icon whose ligature text ("add")
+    // precedes the label, so the exact match above never fires. Anchor the
+    // label at the end instead of allowing any substring, and accept the
+    // exact accessible name.
+    `${root} [role="menuitem"]:text-matches("(^|\\s)New list$")`,
+    `${root} [aria-label="New list"]`,
   ]);
+}
+
+// What the open save menu offered, for runs that could not select or create
+// the list: the only way to see the real labels without a browser session.
+export async function menuDiagnostics(page) {
+  return await page.locator('div[role="menu"] [role^="menuitem"], div[role="dialog"] [role^="menuitem"], div[role="dialog"] button')
+    .evaluateAll((els) => els.slice(0, 30).map((el) => ({
+      role: el.getAttribute('role') || el.tagName.toLowerCase(),
+      label: el.getAttribute('aria-label') || '',
+      text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+    })))
+    .catch(() => []);
 }
 
 // 完成/Done are page chrome too, so the dialog is recognised by its list rows
@@ -185,7 +203,7 @@ export async function savePlace({
   expectedName,
   expectedAddress = '',
   dryRun = false,
-} = {}, { config = loadConfig() } = {}) {
+} = {}, { config = loadConfig(), context: sharedContext = null } = {}) {
   if (!config.profile) throw new Error('GOOGLE_MAPS_PROFILE not set');
   if (!dryRun && !listName) throw new Error('listName is required for save');
   // Without either one there is nothing to open: the run used to search Maps
@@ -203,20 +221,8 @@ export async function savePlace({
   const elapsedMs = () => Math.round(Number(process.hrtime.bigint() - startNs) / 1e6);
   const mark = (phase) => marks.push({ phase, ms: elapsedMs() });
 
-  let context;
-  try {
-    context = await chromium.launchPersistentContext(config.profile, {
-      headless: config.headless,
-      viewport: { width: 1366, height: 900 },
-      locale: MAPS_LOCALE,
-      args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1366,900'],
-    });
-  } catch (error) {
-    if (isMissingBrowserError(error)) {
-      throw new Error(`Playwright Chromium is not installed. Run: npx playwright install chromium\n(${error.message})`);
-    }
-    throw error;
-  }
+  // A batch passes its own context so one browser serves many saves.
+  const context = sharedContext || await launchMapsContext(config);
 
   let page = null;
   try {
@@ -443,6 +449,7 @@ export async function savePlace({
       currentUrl,
       placeFoundLikely,
       saveClicked: Boolean(saveClicked),
+      ...(listClicked ? {} : { menu: await menuDiagnostics(page) }),
       listClicked,
       listSelected,
       listAlreadySelected,
@@ -466,8 +473,48 @@ export async function savePlace({
     await saveFailureArtifacts(page, { label: 'save-place-to-list', dir: config.failureDir, error });
     throw error;
   } finally {
+    if (!sharedContext) await context.close();
+  }
+}
+
+export async function launchMapsContext(config) {
+  try {
+    return await chromium.launchPersistentContext(config.profile, {
+      headless: config.headless,
+      viewport: { width: 1366, height: 900 },
+      locale: MAPS_LOCALE,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1366,900'],
+    });
+  } catch (error) {
+    if (isMissingBrowserError(error)) {
+      throw new Error(`Playwright Chromium is not installed. Run: npx playwright install chromium\n(${error.message})`);
+    }
+    throw error;
+  }
+}
+
+// Saves up to 20 places into one list with a single browser session; each
+// item gets its own result (or error), so one bad stop does not lose the rest.
+export const SAVE_PLACES_MAX = 20;
+
+export async function savePlaces({ listName, items = [] } = {}, { config = loadConfig() } = {}) {
+  if (!listName) throw new Error('listName is required for save_places');
+  if (!Array.isArray(items) || items.length === 0) throw new Error('items must be a non-empty array');
+  if (items.length > SAVE_PLACES_MAX) throw new Error(`at most ${SAVE_PLACES_MAX} items per call, got ${items.length}`);
+  const context = await launchMapsContext(config);
+  const results = [];
+  try {
+    for (const item of items) {
+      try {
+        results.push(await savePlace({ ...item, listName }, { config, context }));
+      } catch (error) {
+        results.push({ placeQuery: item.placeQuery, placeUrl: item.placeUrl, error: error.message, successLikely: false });
+      }
+    }
+  } finally {
     await context.close();
   }
+  return { listName, results };
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);

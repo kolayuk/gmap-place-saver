@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { resolvePlace } from '../src/resolve/wrapper.js';
-import { savePlace } from '../src/maps/save.js';
+import { savePlace, savePlaces, SAVE_PLACES_MAX } from '../src/maps/save.js';
 import { unsavePlace } from '../src/maps/unsave.js';
 import { attachNote, clearNote } from '../src/maps/note.js';
 import { listRegions } from '../src/index.js';
@@ -54,6 +54,20 @@ server.registerTool('save_place', {
     dryRun: z.boolean().optional(),
   }),
 }, async (args) => run(() => savePlace(args, {})));
+
+server.registerTool('save_places', {
+  title: 'Save places',
+  description: `Save up to ${SAVE_PLACES_MAX} confirmed places into ONE exact list with a single browser session (much faster than repeated save_place). Each item gets its own result; a failed item does not stop the rest.`,
+  inputSchema: z.strictObject({
+    listName: z.string().describe('Exact saved-list name to save into; created if missing'),
+    items: z.array(z.strictObject({
+      placeUrl: z.string().optional(),
+      placeQuery: z.string().optional(),
+      expectedName: z.string(),
+      expectedAddress: z.string().optional(),
+    })).min(1).max(SAVE_PLACES_MAX),
+  }),
+}, async (args) => run(() => savePlaces(args, {})));
 
 server.registerTool('unsave_place', {
   title: 'Unsave place',

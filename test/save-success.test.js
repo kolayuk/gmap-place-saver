@@ -100,7 +100,8 @@ test('create-list anchors cannot fire on the page behind the dialog', () => {
   // account before failing. Scope to the dialog, and match the text exactly.
   for (const selector of newListSelectors()) {
     assert.match(selector, /^div\[role="(menu|dialog)"\] /, selector);
-    assert.match(selector, /:text-is\(/, selector);
+    // Exact text, an end-anchored pattern, or an exact accessible name; never a free substring.
+    assert.match(selector, /:text-is\(|:text-matches\(".*\$"\)|\[aria-label="New list"\]$/, selector);
     assert.doesNotMatch(selector, /:has-text\(/, selector);
   }
   for (const selector of saveDialogWaitSelectors('嘉義行')) {

@@ -22,6 +22,7 @@ test('MCP server starts over stdio and lists all tools', async () => {
       'list_regions',
       'resolve_place',
       'save_place',
+      'save_places',
       'smoke_check',
       'unsave_place',
     ]);
