@@ -6,6 +6,7 @@ import { resolvePlace } from '../src/resolve/wrapper.js';
 import { savePlace, savePlaces, SAVE_PLACES_MAX } from '../src/maps/save.js';
 import { unsavePlace } from '../src/maps/unsave.js';
 import { attachNote, clearNote } from '../src/maps/note.js';
+import { attachNotes, ATTACH_NOTES_MAX } from '../src/maps/notes-batch.js';
 import { listRegions } from '../src/index.js';
 import { benchmarkSummary } from '../src/storage/benchmark.js';
 import { smokeCheck } from '../src/smoke.js';
@@ -101,6 +102,16 @@ server.registerTool('attach_note', {
     mode: z.enum(['safeAttachOrSidecar', 'attachOnly']).optional(),
   }),
 }, async ({ mode, ...payload }) => run(() => attachNote(payload, { mode })));
+
+server.registerTool('attach_notes', {
+  title: 'Attach notes',
+  description: `Attach up to ${ATTACH_NOTES_MAX} notes to places already saved in ONE list, in a single browser session: the list is opened once and every note is verified from a fresh copy. A place with someone else's note is left alone unless that note starts with overwritePrefix.`,
+  inputSchema: z.strictObject({
+    listName: z.string().describe('Exact saved-list name the places are in'),
+    items: z.array(z.strictObject({ expectedName: z.string(), noteText: z.string() })).min(1).max(ATTACH_NOTES_MAX),
+    overwritePrefix: z.string().optional().describe('Existing notes starting with this were written by the caller and may be replaced'),
+  }),
+}, async (args) => run(() => attachNotes(args, {})));
 
 server.registerTool('clear_note', {
   title: 'Clear note',

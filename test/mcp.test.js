@@ -17,6 +17,7 @@ test('MCP server starts over stdio and lists all tools', async () => {
     const names = tools.map((t) => t.name).sort();
     assert.deepEqual(names, [
       'attach_note',
+      'attach_notes',
       'benchmark_summary',
       'clear_note',
       'list_regions',
