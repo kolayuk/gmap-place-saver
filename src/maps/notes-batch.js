@@ -75,7 +75,7 @@ export async function attachNotes({ listName, items = [], overwritePrefix = '' }
         if (!best) status[name] = 'not_found';
         else if (best.value && best.value.trim() !== note && !(overwritePrefix && best.value.trim().startsWith(overwritePrefix))) status[name] = 'has_other_note';
         else {
-          if (best.value.trim() !== note) {
+          if ((best.value || '').trim() !== note) {
             await page.locator(NOTE_TEXTAREA).nth(best.i).click({ force: true });
             await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
             await page.keyboard.insertText(note);
