@@ -5,6 +5,7 @@ import { loadConfig } from '../config.js';
 import { runWithRetry, saveFailureArtifacts } from '../run-utils.js';
 import { waitForBodyIncludes, MAPS_LOCALE, savedInList } from './maps-ui.js';
 import { appendBenchmark } from '../storage/benchmark.js';
+import { attachNote } from './note.js';
 
 export const detailActionSelectors = [
   'button[aria-label^="儲存"]',
@@ -505,9 +506,15 @@ export async function savePlaces({ listName, items = [] } = {}, { config = loadC
   const context = await launchMapsContext(config);
   const results = [];
   try {
-    for (const item of items) {
+    for (const { noteText, ...item } of items) {
       try {
-        results.push(await savePlace({ ...item, listName }, { config, context }));
+        const saved = await savePlace({ ...item, listName }, { config, context });
+        // A note goes on only after a verified save; a failed note never undoes the save.
+        if (noteText && saved.successLikely) {
+          saved.note = await attachNote({ expectedName: item.expectedName, expectedAddress: item.expectedAddress, listName, noteText, overwrite: true }, { config, context })
+            .catch((error) => ({ ok: false, noteStatus: 'error', reason: error.message }));
+        }
+        results.push(saved);
       } catch (error) {
         results.push({ placeQuery: item.placeQuery, placeUrl: item.placeUrl, error: error.message, successLikely: false });
       }

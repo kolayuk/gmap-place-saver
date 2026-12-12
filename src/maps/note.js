@@ -179,7 +179,7 @@ async function openPlaceNoteField(page, criteria) {
   return sel;
 }
 
-export async function attachNote(payload = {}, { config = loadConfig(), mode = 'safeAttachOrSidecar' } = {}) {
+export async function attachNote(payload = {}, { config = loadConfig(), mode = 'safeAttachOrSidecar', context: sharedContext = null } = {}) {
   const {
     expectedName,
     expectedAddress = '',
@@ -219,19 +219,22 @@ export async function attachNote(payload = {}, { config = loadConfig(), mode = '
     return { ok: false, noteStatus: 'refused', reason, ...extra };
   };
 
-  let context;
-  try {
-    context = await chromium.launchPersistentContext(config.profile, {
-      headless: config.headless,
-      viewport: { width: 1400, height: 1100 },
-      locale: MAPS_LOCALE,
-      args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1400,1100'],
-    });
-  } catch (error) {
-    if (isMissingBrowserError(error)) {
-      throw new Error(`Playwright Chromium is not installed. Run: npx playwright install chromium\n(${error.message})`);
+  // save_places passes its own context so notes reuse the browser that saved the places.
+  let context = sharedContext;
+  if (!context) {
+    try {
+      context = await chromium.launchPersistentContext(config.profile, {
+        headless: config.headless,
+        viewport: { width: 1400, height: 1100 },
+        locale: MAPS_LOCALE,
+        args: ['--no-sandbox', '--disable-dev-shm-usage', `--lang=${MAPS_LOCALE}`, '--window-size=1400,1100'],
+      });
+    } catch (error) {
+      if (isMissingBrowserError(error)) {
+        throw new Error(`Playwright Chromium is not installed. Run: npx playwright install chromium\n(${error.message})`);
+      }
+      throw error;
     }
-    throw error;
   }
 
   let page = null;
@@ -288,7 +291,7 @@ export async function attachNote(payload = {}, { config = loadConfig(), mode = '
     await saveFailureArtifacts(page, { label: 'attach-note', dir: config.failureDir, error });
     return await fallback(`exception: ${error.message}`, {}, { crashed: true });
   } finally {
-    await context.close();
+    if (!sharedContext) await context.close();
   }
 }
 

@@ -65,6 +65,7 @@ server.registerTool('save_places', {
       placeQuery: z.string().optional(),
       expectedName: z.string(),
       expectedAddress: z.string().optional(),
+      noteText: z.string().optional().describe('Note attached to the place after a verified save'),
     })).min(1).max(SAVE_PLACES_MAX),
   }),
 }, async (args) => run(() => savePlaces(args, {})));
